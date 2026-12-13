@@ -12,7 +12,7 @@ from pathlib import Path
 
 import torch
 from datasets import load_dataset
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, Adafactor
 from model_store import BASE, REVISION, DATASET, LANG, DATA_REVISION, latest_checkpoint, metadata
 
 FORMAT = 2
@@ -67,7 +67,7 @@ def save_checkpoint(root, step, model, tokenizer, state, info, cache):
         local.mkdir()
         model.config.use_cache = cache
         try:
-            model.save_pretrained(local, safe_serialization=True)
+            model.save_pretrained(local, safe_serialization=True, max_shard_size="8GB")
             tokenizer.save_pretrained(local)
         finally:
             model.config.use_cache = False
@@ -108,7 +108,8 @@ def main():
     p.add_argument("--save-every", type=int, default=250)
     p.add_argument("--eval-every", type=int, default=100)
     p.add_argument("--eval-blocks", type=int, default=16)
-    p.add_argument("--output", default="models/genesis-v3")
+    p.add_argument("--output", default="models/genesis-1b" if BASE.endswith("1b") else "models/genesis-v3")
+    p.add_argument("--optimizer", choices=("adamw", "adafactor"), default="adafactor" if BASE.endswith("1b") else "adamw")
     p.add_argument("--resume", action="store_true")
     p.add_argument("--init-from", help="Importar pesos de uma variante PT anterior; novo otimizador e nova contagem")
     p.add_argument("--require-gpu", action="store_true")
@@ -142,7 +143,7 @@ def main():
         DATA_REVISION = state["data_revision"]
         expected = {"seq": a.seq, "batch": a.batch, "accum": a.accum, "lr": a.lr,
                     "warmup": a.warmup, "data_revision": DATA_REVISION}
-        if any(state.get(k) != v for k,v in expected.items()):
+        if state.get("optimizer_type", "adamw") != a.optimizer or any(state.get(k) != v for k,v in expected.items()):
             p.error("Configuração diferente da salva. Mantenha seq, batch, accum, LR e warmup.")
         start, consumed, updates = state["step"], state["blocks"], state["updates"]
         if a.steps <= start:
@@ -162,7 +163,10 @@ def main():
     model.config.use_cache = False
     model.train()
     model.gradient_checkpointing_enable()
-    opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=0.1)
+    if a.optimizer == "adafactor":
+        opt = Adafactor(model.parameters(), lr=a.lr, scale_parameter=False, relative_step=False, warmup_init=False, clip_threshold=1.0, weight_decay=0.1)
+    else:
+        opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=0.1)
     amp = device.type == "cuda"
     dtype = torch.bfloat16 if amp and torch.cuda.is_bf16_supported() else torch.float16
     scaler = torch.amp.GradScaler("cuda", enabled=amp and dtype == torch.float16)
@@ -200,7 +204,7 @@ def main():
             if len(rows) < a.batch:
                 raise RuntimeError("Corpus esgotado. Último checkpoint completo preservado.")
             x = torch.tensor(rows, dtype=torch.long, device=device)
-            with torch.autocast(device_type=device.type, dtype=dtype, enabled=amp):
+            with torch.autocast(device_type=device.type, dtype=dtype, enabled=amp, cache_enabled=not BASE.endswith("1b")):
                 loss = model(input_ids=x, labels=x, use_cache=False).loss/a.accum
             scaler.scale(loss).backward()
             total += loss.detach().item()
@@ -208,7 +212,8 @@ def main():
         if not math.isfinite(total):
             raise RuntimeError("Loss não finita. Último checkpoint completo preservado.")
         scaler.unscale_(opt)
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        if a.optimizer == "adamw":
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         before = scaler.get_scale()
         scaler.step(opt)
         scaler.update()
@@ -234,11 +239,11 @@ def main():
             info = {"base":BASE,"revision":REVISION,"dataset":DATASET,"data_revision":DATA_REVISION,
                     "language_config":LANG,"steps":step,"tokens_processed":tokens,"updates":updates,
                     "kind":"portuguese_pretraining","architecture_changed":False,"tokenizer_changed":False,
-                    "format":FORMAT,"validation_loss":last_val,"perplexity":perplexity,
+                    "format":FORMAT,"optimizer_type":a.optimizer,"validation_loss":last_val,"perplexity":perplexity,
                     "init_from_previous_pt": bool(a.init_from) or bool(checkpoint and metadata(checkpoint).get("init_from_previous_pt"))}
             state = {"format":FORMAT,"step":step,"blocks":consumed,"updates":updates,
                      "seq":a.seq,"batch":a.batch,"accum":a.accum,"lr":a.lr,"warmup":a.warmup,
-                     "data_revision":DATA_REVISION,"optimizer":opt.state_dict(),"scaler":scaler.state_dict(),
+                     "data_revision":DATA_REVISION,"optimizer_type":a.optimizer,"optimizer":opt.state_dict(),"scaler":scaler.state_dict(),
                      "rng_cpu":torch.get_rng_state(),"rng_gpu":torch.cuda.get_rng_state_all() if amp else None}
             save_checkpoint(out, step, model, tokenizer, state, info, initial_cache)
     print("Treinamento concluído. Seus checkpoints anteriores e o Step 0 permanecem intactos.", flush=True)
