@@ -18,5 +18,5 @@ MODES = {
 }
 def format_prompt(text, mode="chat", dialogue=True):
     if dialogue:
-        return f"Contexto: {IDENTITY}\nUsuário: {MODES.get(mode,'')}{text}\nVZYN:"
+        return f"Usuário: {MODES.get(mode,'')}{text}\nVZYN:"
     return MODES.get(mode,"")+text
