@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
 from genesis.model_store import BASE, REVISION, latest_checkpoint, metadata
-from genesis.profile import format_prompt
+from genesis.genesis_profile import format_prompt
 
 ROOT=Path(__file__).resolve().parent
 MODEL_ROOT=Path(os.environ.get("VZYN_MODEL_DIR",str(ROOT/"models")))
