@@ -26,9 +26,13 @@ def read_pairs(extra, count):
 
 def encode(tok, pair, length):
     q,a = pair
+    head = tok.encode("Usuário: ", add_special_tokens=False)
+    tail = tok.encode("\nVZYN:", add_special_tokens=False)
+    question = tok.encode(q, add_special_tokens=False)
     prefix = tok.encode("Usuário: "+q+"\nVZYN:",add_special_tokens=False)
+    if len(prefix) > length // 2:
+        prefix = head + question[:max(0, length//2-len(head)-len(tail))] + tail
     body = tok.encode(" "+a,add_special_tokens=False) + [tok.eos_token_id]
-    prefix = prefix[:length//2]
     body = body[:length-len(prefix)]
     if len(body)<2: return None
     ids = prefix+body
