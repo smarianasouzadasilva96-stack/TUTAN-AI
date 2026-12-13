@@ -1,8 +1,14 @@
 """Versioned checkpoints; never resolves a half-written training snapshot."""
 from pathlib import Path
 import json
+import os
 
-BASE = "EleutherAI/pythia-160m"
+MODEL_BASES = ("EleutherAI/pythia-160m", "EleutherAI/pythia-1b")
+BASE = os.environ.get("VZYN_BASE_MODEL", MODEL_BASES[0])
+if BASE not in MODEL_BASES:
+    raise ValueError("Modelo-base não suportado.")
+MODEL_LABEL = "Genesis 1B" if BASE.endswith("1b") else "Genesis 160M"
+EXPORT_FOLDER = "genesis-1b" if BASE.endswith("1b") else "genesis-v3"
 REVISION = "step0"
 DATASET = "Madras1/corpus-ptbr-v1"
 LANG = "pt-BR"
