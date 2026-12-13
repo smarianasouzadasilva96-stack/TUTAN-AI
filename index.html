@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VZYN AI — Genesis</title>
+<title>VZYN AI — Genesis Evolution</title>
 <meta name="theme-color" content="#080a12">
 <style>
 :root{color-scheme:dark;--bg:#080a12;--panel:#11141f;--line:#252a38;--muted:#a0a8bd;--text:#f5f6fb;--accent:#69dcff;--purple:#b69cff;--green:#5fe2a4}
@@ -15,7 +15,7 @@ label{display:block;font-size:12px;color:var(--muted);font-weight:650;margin:13p
 </style>
 </head>
 <body>
-<header><div class="brand"><div class="logo">V</div><span>VZYN AI <span class="version">GENESIS</span></span></div><div class="status"><span id="dot" class="dot"></span><span id="connection">Servidor desconectado</span></div></header>
+<header><div class="brand"><div class="logo">V</div><span>VZYN AI <span class="version">GENESIS V2</span></span></div><div class="status"><span id="dot" class="dot"></span><span id="connection">Servidor desconectado</span></div></header>
 <main>
 <section class="hero"><div class="eyebrow">Laboratório de modelos</div><h1>Inteligência.<br>Do zero.</h1><p>Escolha o checkpoint original ou sua variante treinada em português. Mesma arquitetura Pythia 160M, mesmo tokenizador, dois caminhos independentes.</p></section>
 <div class="layout">
@@ -44,7 +44,7 @@ label{display:block;font-size:12px;color:var(--muted);font-weight:650;margin:13p
 </section>
 </div>
 <section class="steps" aria-label="Preparação do modelo">
-<div class="panel step"><h3>01 · Treinar em português</h3><p>Abra o notebook, ative uma GPU e execute as células. O resultado fica separado no seu Drive.</p><a class="btn" href="https://colab.research.google.com/github/smarianasouzadasilva96-stack/TUTAN-AI/blob/main/treinar.ipynb" target="_blank" rel="noopener">Abrir no Colab</a></div>
+<div class="panel step"><h3>01 · Treinar em português</h3><p>Abra o notebook V2 e execute as etapas. Treine por sessões, acompanhe a loss e salve checkpoints separados no Drive.</p><a class="btn" href="https://colab.research.google.com/github/smarianasouzadasilva96-stack/TUTAN-AI/blob/main/treinar.ipynb" target="_blank" rel="noopener">Abrir no Colab</a></div>
 <div class="panel step"><h3>02 · Instalar o servidor</h3><p>Em um computador com Python, clone o projeto e inicie a API local. Copie o checkpoint PT para models/vzyn-pt.</p><code class="code" id="install">git clone https://github.com/smarianasouzadasilva96-stack/TUTAN-AI.git
 cd TUTAN-AI
 pip install -r requirements.txt
@@ -63,7 +63,7 @@ function endpoint(){const u=new URL($('endpoint').value.trim());if(!['http:','ht
 function render(){
  for(const id of ['original','pt']){$(id).classList.toggle('active',id===selected);$(id).setAttribute('aria-pressed',String(id===selected))}
  $('chatTitle').textContent='Teste de texto · '+names[selected];
- $('modelDetails').textContent=selected==='original'?'160M · GPT-NeoX · checkpoint inicial':status?.pt?.available?('160M · '+status.pt.steps.toLocaleString('pt-BR')+' passos · '+status.pt.tokens.toLocaleString('pt-BR')+' tokens processados'):'160M · checkpoint português ainda não criado';
+ $('modelDetails').textContent=selected==='original'?'160M · GPT-NeoX · checkpoint inicial':status?.pt?.available?('160M · '+status.pt.steps.toLocaleString('pt-BR')+' passos · '+status.pt.tokens.toLocaleString('pt-BR')+' tokens processados'+(Number.isFinite(status.pt.validation_loss)?' · Val. loss '+status.pt.validation_loss.toFixed(3):'')):'160M · checkpoint português ainda não criado';
  $('hint').textContent=selected==='original'?'O original não tem conhecimento aprendido.':status?.pt?.available?'Pré-treinamento causal de português.':'Crie o checkpoint PT antes de gerar texto.';
  $('ptBadge').textContent=status?.pt?.available?'Disponível':'Pendente';$('ptBadge').classList.toggle('wait',!status?.pt?.available);
  $('send').disabled=busy||!status||(selected==='pt'&&!status.pt.available)||!$('prompt').value.trim();
