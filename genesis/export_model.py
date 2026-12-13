@@ -2,7 +2,7 @@
 import argparse
 import zipfile
 from pathlib import Path
-from model_store import latest_checkpoint
+from model_store import latest_checkpoint, EXPORT_FOLDER
 
 def export(root, output):
     model = latest_checkpoint(root)
@@ -14,7 +14,7 @@ def export(root, output):
     with zipfile.ZipFile(partial, "w", compression=zipfile.ZIP_STORED) as z:
         for f in sorted(model.iterdir()):
             if f.is_file() and f.name not in ("training_state.pt", "complete.json", "metrics.jsonl"):
-                z.write(f, arcname="genesis-v3/"+f.name)
+                z.write(f, arcname=EXPORT_FOLDER+"/"+f.name)
     partial.replace(dest)
     return dest
 
