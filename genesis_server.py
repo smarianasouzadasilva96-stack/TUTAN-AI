@@ -8,12 +8,12 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
-from genesis.model_store import BASE, REVISION, latest_checkpoint, metadata
+from genesis.model_store import BASE, REVISION, MODEL_LABEL, latest_checkpoint, metadata
 from genesis.genesis_profile import format_prompt
 
 ROOT=Path(__file__).resolve().parent
 MODEL_ROOT=Path(os.environ.get("VZYN_MODEL_DIR",str(ROOT/"models")))
-ROOTS=[MODEL_ROOT/"genesis-aligned",MODEL_ROOT/"genesis-chat",MODEL_ROOT/"genesis-v3",MODEL_ROOT/"vzyn-pt"]
+ROOTS = [MODEL_ROOT/"genesis-1b"] if BASE.endswith("1b") else [MODEL_ROOT/"genesis-aligned",MODEL_ROOT/"genesis-chat",MODEL_ROOT/"genesis-v3",MODEL_ROOT/"vzyn-pt"]
 VISUAL={k:MODEL_ROOT/f"genesis-{k}.pt" for k in ("image","video")}
 API_KEY=os.environ.get("VZYN_API_KEY","")
 DEVICE="cuda" if torch.cuda.is_available() else "cpu"
@@ -35,7 +35,7 @@ def active():
 @app.get("/api/status",dependencies=[Depends(auth)])
 def status():
     ck,m=active()
-    return {"device":DEVICE,"version":"3","pt":{"available":bool(ck),"steps":m.get("steps",0) if m else 0,"tokens":m.get("tokens_processed",0) if m else 0,
+    return {"device":DEVICE,"version":"3","model_name":MODEL_LABEL,"pt":{"available":bool(ck),"steps":m.get("steps",0) if m else 0,"tokens":m.get("tokens_processed",0) if m else 0,
              "dialogue":m.get("kind") in ("portuguese_instruction","portuguese_preference") if m else False,"dialogue_steps":m.get("dialogue_steps",0) if m else 0,"validation_loss":m.get("validation_loss") if m else None},
              "research":importlib.util.find_spec("ddgs") is not None,"visual":{k:v.is_file() for k,v in VISUAL.items()}}
 
@@ -70,7 +70,7 @@ def generate(req:TextRequest):
                 ids=net.generate(**inp,max_new_tokens=req.max_tokens,do_sample=True,temperature=req.temperature,top_p=req.top_p,pad_token_id=tok.eos_token_id,repetition_penalty=1.08)
             text=tok.decode(ids[0,inp["input_ids"].shape[1]:],skip_special_tokens=True)
             if dialogue:text=text.split("Usuário:",1)[0]
-            return {"text":text.strip(),"model":"Genesis 160M","dialogue":dialogue}
+            return {"text":text.strip(),"model":MODEL_LABEL,"dialogue":dialogue}
         except Exception as exc:raise HTTPException(500,f"Falha ao executar modelo: {type(exc).__name__}: {str(exc)[:250]}") from exc
 
 class SearchRequest(BaseModel):
