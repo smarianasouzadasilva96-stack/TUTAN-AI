@@ -1,29 +1,49 @@
-# TUTAN-AI
+# TUTAN-AI — VZYN AI Genesis 160M Evolution (V2)
 
-# VZYN AI · Genesis 160M
+Modelo experimental com duas variantes independentes:
 
-Laboratório experimental com duas variantes independentes do Pythia 160M:
-- Original: EleutherAI/pythia-160m, revisão step0. Carregado diretamente da origem; sem treinamento, sem alteração de arquitetura/tokenizador e sem sobrescrita.
-- Português: cópia do step0 com pré-treinamento causal exclusivamente no corpus da Wikipédia em português (wikimedia/wikipedia, configuração 20231101.pt). O corpus pode conter nomes e citações estrangeiras. Não há fine-tuning de instruções.
+- **Original:** EleutherAI/pythia-160m, revisão step0, zero treinamento. Sempre carregado diretamente da origem; não sobrescrito.
+- **Português:** pré-treinamento causal de uma cópia do Step 0 no corpus da Wikipédia em português. Arquitetura e tokenizador mantidos. Nenhum dado de instruções adicionado. O corpus pode conter nomes/citações estrangeiros.
 
-O painel estático permite selecionar a variante e gerar continuações de texto através do servidor local. O original gera texto aleatório; a variante PT permanece indisponível até você criar um checkpoint. Um treinamento curto não garante fluência.
+## Colab
+Abra [o notebook Evolution](https://colab.research.google.com/github/smarianasouzadasilva96-stack/TUTAN-AI/blob/main/treinar.ipynb). Ative GPU e execute as etapas na ordem. A conta Google do Drive pode ser independente do GitHub.
 
-## Treinar com GPU
-Abra o notebook no Colab, selecione GPU e rode as células. Ou, em um computador:
+O notebook exige que o Drive esteja realmente montado antes do treino. Usa ambiente Python separado com o PyTorch do Colab. Cria `VZYN_AI/vzyn-pt-v2` no Drive e preserva a versão V1. Cada execução acrescenta etapas e continua do último checkpoint completo.
+
+## Melhorias V2
+- Partição de artigos por hash: 99% treino, 1% reservado para validação; pequena amostra fixa da validação usada em cada sessão.
+- Warmup, AdamW, gradient clipping, precisão mista e gradient checkpointing.
+- Logs de loss, tokens processados, velocidade, etapas e perplexidade medida.
+- Checkpoints versionados, completos e verificados por tamanho; não apaga versões anteriores.
+- Retomada com estado do otimizador, AMP e RNG. O fluxo de texto é reproduzido até o ponto salvo; pode levar tempo.
+- Exportação de inferência sem o estado do otimizador.
+
+## Treinar localmente
+
 ```sh
 python -m pip install -r requirements.txt
 python train.py --steps 1000 --output models/vzyn-pt
+python train.py --steps 2000 --output models/vzyn-pt --resume
 ```
-Continue com `python train.py --steps 2000 --output models/vzyn-pt --resume` mantendo os demais parâmetros.
-Para usar o checkpoint obtido no Colab, copie a pasta para `models/vzyn-pt` ou configure VZYN_PT_MODEL.
 
-## Testar
+Para aproveitar pesos V1, use uma saída V2 nova e `--init-from models/vzyn-pt`. Isso reinicia o otimizador e contadores, não retoma exatamente a sessão anterior; a validação V2 poderá incluir dados vistos no V1.
+
+Com `--seq 256 --batch 2 --accum 8`, 1.000 etapas processam 4.096.000 tokens. É um primeiro experimento, não garantia de fluência. Cada checkpoint completo ocupa vários gigabytes; o VRAM e o tempo de GPU limitam o treino, não a capacidade do Drive. A perda/perplexidade mede previsão de texto, não inteligência geral.
+
+## Exportar e testar
+```sh
+python export_model.py --root models/vzyn-pt --output vzyn-pt.zip
+python test_model.py --root models/vzyn-pt --prompt "O Brasil é um país"
+```
+
+Extraia o ZIP exportado em `TUTAN-AI/models` para obter `models/vzyn-pt`; mantenha os checkpoints completos de treinamento no Drive. Se usar o arquivo novo no Termux, atualize o projeto com `git pull`.
+
 ```sh
 python -m uvicorn serve:app --host 127.0.0.1 --port 8000
 ```
-Abra http://127.0.0.1:8000. O GitHub Pages também pode conectar a esse endereço se permitido pelo navegador. O primeiro uso baixa o original; internet e memória são necessárias. O servidor é local, não o exponha publicamente.
-GitHub Pages hospeda apenas o frontend, não executa Python ou treinamento.
 
-## Créditos
-Modelo original: https://huggingface.co/EleutherAI/pythia-160m/tree/step0 (Apache-2.0).
-Corpus: https://huggingface.co/datasets/wikimedia/wikipedia (CC BY-SA 3.0/GFDL). Consulte a página para atribuição e condições dos textos.
+Abra http://127.0.0.1:8000 ou conecte por GitHub Pages se o navegador permitir. Não exponha essa API local publicamente sem autenticação. A interface estática não executa treinamento.
+
+## Origem e créditos
+Pythia: https://huggingface.co/EleutherAI/pythia-160m/tree/step0 (Apache 2.0).
+Corpus: https://huggingface.co/datasets/wikimedia/wikipedia (CC BY-SA 3.0/GFDL), configuração 20231101.pt, revisão 5428a5d9ebb8d68732fc1227ebc5e8d5cec28592. Consulte a página para condições e atribuição.
