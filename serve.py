@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from transformers import AutoModelForCausalLM, AutoTokenizer
+from model_store import latest_checkpoint, metadata
 
 BASE = "EleutherAI/pythia-160m"
 REV = "step0"
@@ -23,19 +24,16 @@ loaded = None
 device = "cuda" if torch.cuda.is_available() else "cpu"
 
 def portuguese_metadata():
-    try:
-        m = json.loads((PT/"vz_metadata.json").read_text(encoding="utf-8"))
-        if m["base"] == BASE and m["revision"] == REV and m["language_config"] == "20231101.pt" and m["steps"] > 0 and (PT/"config.json").is_file() and (PT/"model.safetensors").is_file():
-            return m
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
-    return None
+    path = latest_checkpoint(PT)
+    return metadata(path) if path else None
 
 @app.get("/api/status")
 def status():
     m = portuguese_metadata()
     return {"device": device, "original": {"available":True,"revision":REV,"trained":False},
-            "pt":{"available":bool(m),"steps":m["steps"] if m else 0,"tokens":m["tokens_processed"] if m else 0}}
+            "pt":{"available":bool(m),"steps":m["steps"] if m else 0,"tokens":m["tokens_processed"] if m else 0,
+                  "validation_loss":m.get("validation_loss") if m else None,
+                  "perplexity":m.get("perplexity") if m else None}}
 
 class Request(BaseModel):
     model: str
@@ -49,18 +47,20 @@ def generate(req: Request):
     global loaded
     if req.model not in ("original","pt"):
         raise HTTPException(400,"Modelo inválido.")
-    if req.model == "pt" and not portuguese_metadata():
+    pt_path = latest_checkpoint(PT) if req.model == "pt" else None
+    if req.model == "pt" and pt_path is None:
         raise HTTPException(409,"Treine a variante PT primeiro.")
     with lock:
         try:
-            if loaded is None or loaded[0] != req.model:
+            key = (req.model, str(pt_path))
+            if loaded is None or loaded[0] != key:
                 loaded = None
                 if device == "cuda":
                     torch.cuda.empty_cache()
                 tok = AutoTokenizer.from_pretrained(BASE, revision=REV)
                 model = (AutoModelForCausalLM.from_pretrained(BASE, revision=REV) if req.model == "original"
-                         else AutoModelForCausalLM.from_pretrained(str(PT))).to(device).eval()
-                loaded = (req.model, tok, model)
+                         else AutoModelForCausalLM.from_pretrained(str(pt_path))).to(device).eval()
+                loaded = (key, tok, model)
             _, tok, model = loaded
             inputs = tok(req.prompt, return_tensors="pt", truncation=True, max_length=2048-req.max_tokens).to(device)
             with torch.inference_mode():
